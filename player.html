@@ -6,7 +6,6 @@
   #p { width:100%; height:100%; }
 </style>
 <div id="p"></div>
-<script src="https://www.youtube.com/iframe_api"></script>
 <script>
   // Página "ponte": roda num endereço https real (GitHub Pages) para que o
   // YouTube aceite o embed (erro 153 acontece quando a página que incorpora
@@ -29,7 +28,17 @@
     if (window.parent) window.parent.postMessage(msg, "*");
   }
 
-  window.onYouTubeIframeAPIReady = function () {
+  // Beta 3.3 — CONSERTO do "player preto" a partir do segundo vídeo: com o
+  // www-widgetapi.js já em cache, o YouTube chamava onYouTubeIframeAPIReady
+  // ANTES dela existir e o player nunca era criado. Agora (1) a função é
+  // definida antes de carregar o script do YouTube, (2) o script é carregado
+  // por aqui, (3) tem uma checagem de reserva a cada 200 ms e (4) a criação
+  // só acontece uma vez.
+  var iniciado = false;
+  function iniciarPlayer() {
+    if (iniciado) return;
+    if (!(window.YT && YT.Player)) return;
+    iniciado = true;
     if (!videoId) { notifyParent("error", { message: "sem_video_id" }); return; }
     player = new YT.Player("p", {
       width: "100%",
@@ -45,7 +54,20 @@
         onError: function (e) { notifyParent("error", { code: e.data }); }
       }
     });
-  };
+  }
+  window.onYouTubeIframeAPIReady = iniciarPlayer;
+  (function () {
+    var sc = document.createElement("script");
+    sc.src = "https://www.youtube.com/iframe_api";
+    sc.onerror = function () { notifyParent("error", { message: "iframe_api_falhou" }); };
+    document.head.appendChild(sc);
+    var tentativas = 0;
+    var iv = setInterval(function () {
+      tentativas++;
+      iniciarPlayer();
+      if (iniciado || tentativas > 100) clearInterval(iv);
+    }, 200);
+  })();
 
   // Recebe comandos do app pai (YouControl), por exemplo o botão
   // "Continuar assistindo" do painel de pausa, que não tem como chamar o
